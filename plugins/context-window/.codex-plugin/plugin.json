@@ -1,16 +1,16 @@
 {
   "name": "context-window",
-  "version": "0.1.2",
-  "description": "Reports token usage, estimated API cost, and elapsed time for each completed local Codex task.",
+  "version": "0.2.0",
+  "description": "Shows cumulative token usage, estimated API cost, and elapsed time beside a local Codex conversation.",
   "author": { "name": "Context Window" },
-  "hooks": "./hooks/hooks.json",
+  "mcpServers": "./.mcp.json",
   "skills": "./skills",
   "interface": {
     "displayName": "Context Window",
-    "shortDescription": "Task time, tokens, and cost",
-    "longDescription": "Shows elapsed time, token usage, context window usage, and a standard OpenAI API cost estimate when a local Codex task completes.",
+    "shortDescription": "Live chat usage totals",
+    "longDescription": "Keep a live table alongside a local Codex chat. The table adds up completed tasks, elapsed time, tokens, and estimated standard OpenAI API cost.",
     "developerName": "Context Window",
     "category": "Productivity",
-    "defaultPrompt": "Show the token usage, estimated API cost, and elapsed time for my last completed task."
+    "defaultPrompt": "Open Context Window for this chat."
   }
 }

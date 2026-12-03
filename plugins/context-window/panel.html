@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Context Window</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --surface: light-dark(#fff, #191919);
+      --subtle: light-dark(#f6f6f5, #202020);
+      --text: light-dark(#171717, #f2f2f2);
+      --muted: light-dark(#60605e, #b4b4b0);
+      --line: light-dark(#e5e5e2, #393938);
+      --accent: light-dark(#066346, #80d2ac);
+      background: var(--surface);
+      color: var(--text);
+      font: 0.875rem/1.5 system-ui, sans-serif;
+    }
+    :root[data-theme="dark"] { color-scheme: dark; }
+    :root[data-theme="light"] { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-inline-size: 40rem; margin-inline: auto; padding: clamp(0.75rem, 4vw, 1.5rem); }
+    h1 { font-size: 1.125rem; font-weight: 650; margin: 0; }
+    #status { color: var(--muted); margin: 0.25rem 0 1rem; }
+    .table-wrap { border: 1px solid var(--line); border-radius: 0.625rem; overflow: auto; max-block-size: 75vh; min-block-size: 8rem; }
+    .table-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    table { border-collapse: separate; border-spacing: 0; inline-size: 100%; }
+    th, td { padding: 0.625rem clamp(0.5rem, 3vw, 1rem); text-align: start; }
+    thead th { position: sticky; inset-block-start: 0; z-index: 2; background: var(--subtle); color: var(--muted); font-weight: 600; }
+    tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface); font-weight: 500; }
+    tbody tr > * { border-block-start: 1px solid var(--line); }
+    td, thead th:last-child { text-align: end; }
+    td { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .total { color: var(--accent); font-weight: 650; }
+    small { display: block; color: var(--muted); font-size: 0.75rem; font-weight: 400; }
+    #details { color: var(--muted); margin: 0.75rem 0 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1 id="heading">Context Window</h1>
+    <p id="status" role="status">Connecting to this chat…</p>
+    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="heading">
+      <table aria-label="Cumulative usage for this chat">
+        <thead><tr><th scope="col">Metric</th><th scope="col">Chat total</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Completed tasks</th><td id="tasks">—</td></tr>
+          <tr><th scope="row">Elapsed task time</th><td id="elapsed">—</td></tr>
+          <tr><th scope="row">Total tokens</th><td id="tokens" class="total">—</td></tr>
+          <tr><th scope="row">Input tokens</th><td id="input">—</td></tr>
+          <tr><th scope="row">Cached input</th><td id="cached">—</td></tr>
+          <tr><th scope="row">Output tokens</th><td id="output">—</td></tr>
+          <tr><th scope="row">Estimated API cost</th><td id="cost" class="total">—</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p id="details" hidden></p>
+  </main>
+  <script>
+    'use strict';
+
+    const integer = new Intl.NumberFormat('en-US');
+    const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 8 });
+    const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 });
+    const pending = new Map();
+    let requestId = 0;
+    let timer;
+    let connected = false;
+    let refreshing = false;
+    let closed = false;
+
+    function send(message) {
+      window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
+    }
+
+    function request(method, params) {
+      const id = ++requestId;
+      return new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          pending.delete(id);
+          reject(new Error('Codex did not respond'));
+        }, 10000);
+        pending.set(id, { resolve, reject, timeout });
+        send({ id, method, params });
+      });
+    }
+
+    function setText(id, value) {
+      const element = document.getElementById(id);
+      if (element.textContent !== value) element.textContent = value;
+    }
+
+    function duration(milliseconds) {
+      if (milliseconds < 1000) return `${integer.format(milliseconds)} ms`;
+      const seconds = Math.floor(milliseconds / 1000);
+      const units = [[Math.floor(seconds / 3600), 'h'], [Math.floor(seconds / 60) % 60, 'm'], [seconds % 60, 's']];
+      return units.filter(([value]) => value > 0).map(([value, unit]) => `${integer.format(value)}${unit}`).join(' ');
+    }
+
+    function render(summary) {
+      if (!summary) return;
+      const details = document.getElementById('details');
+      if (summary.state !== 'ready') {
+        const messages = {
+          'no-chat': 'Open this panel from a local Codex chat.',
+          'no-transcript': 'Waiting for a local task record…',
+          'unavailable': 'The local task record could not be read. Retrying…',
+        };
+        setText('status', messages[summary.state] ?? 'Usage is temporarily unavailable.');
+        for (const id of ['tasks', 'elapsed', 'tokens', 'input', 'cached', 'output', 'cost']) setText(id, '—');
+        details.hidden = true;
+        return;
+      }
+
+      setText('status', summary.running ? 'Task in progress. Totals update when it finishes.' : 'Watching this chat');
+      setText('tasks', integer.format(summary.completedTasks));
+      setText('elapsed', `${duration(summary.elapsedMs)}${summary.missingDurationTasks ? ' (partial)' : ''}`);
+      setText('tokens', integer.format(summary.usage.total));
+      setText('input', integer.format(summary.usage.input));
+      setText('cached', integer.format(summary.usage.cached));
+      setText('output', integer.format(summary.usage.output));
+
+      const incomplete = summary.unpricedTasks > 0 || summary.missingUsageTasks > 0;
+      const cost = !summary.pricedTasks && incomplete ? 'Unavailable' : `${currency.format(summary.estimatedUsd)}${incomplete ? ' (partial)' : ''}`;
+      setText('cost', cost);
+      const notes = [];
+      if (summary.lastContext) {
+        const { input, limit } = summary.lastContext;
+        notes.push(`Last request context · ${integer.format(input)} / ${integer.format(limit)} (${percent.format(input / limit)})`);
+      }
+      if (incomplete) notes.push('Some completed tasks have unavailable usage or pricing.');
+      setText('details', notes.join(' · '));
+      details.hidden = notes.length === 0;
+    }
+
+    function applyTheme(theme) {
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+    }
+
+    window.addEventListener('message', (event) => {
+      const message = event.data;
+      if (event.source !== window.parent || message?.jsonrpc !== '2.0') return;
+      if (message.method === 'ui/notifications/tool-result') render(message.params?.structuredContent);
+      if (message.method === 'ui/notifications/host-context-changed') applyTheme(message.params?.theme);
+      const item = pending.get(message.id);
+      if (!item) return;
+      pending.delete(message.id);
+      clearTimeout(item.timeout);
+      if (message.error) item.reject(new Error(message.error.message));
+      else item.resolve(message.result);
+    });
+
+    async function refresh() {
+      clearTimeout(timer);
+      if (closed || refreshing || document.hidden) return;
+      refreshing = true;
+      let nextDelay = 2500;
+      try {
+        if (!connected) {
+          const host = await request('ui/initialize', {
+            appInfo: { name: 'Context Window', version: '0.2.0' },
+            appCapabilities: { availableDisplayModes: ['fullscreen'] },
+            protocolVersion: '2026-01-26',
+          });
+          applyTheme(host?.hostContext?.theme);
+          send({ method: 'ui/notifications/initialized' });
+          connected = true;
+        }
+        const reply = await request('tools/call', { name: 'refresh_context_window', arguments: {} });
+        if (reply?.isError || !reply?.structuredContent) throw new Error('No usage data returned');
+        render(reply.structuredContent);
+      } catch {
+        setText('status', 'Connection to Codex interrupted. Retrying…');
+        nextDelay = 8000;
+      } finally {
+        refreshing = false;
+        if (!closed && !document.hidden) timer = setTimeout(refresh, nextDelay);
+      }
+    }
+
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('pagehide', () => {
+      closed = true;
+      clearTimeout(timer);
+      for (const item of pending.values()) clearTimeout(item.timeout);
+      pending.clear();
+    });
+    refresh();
+  </script>
+</body>
+</html>

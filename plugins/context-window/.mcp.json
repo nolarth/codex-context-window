@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "context-window": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["./server.cjs"],
+      "cwd": ".",
+      "env_vars": ["CODEX_HOME"]
+    }
+  }
+}

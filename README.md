@@ -1,26 +1,32 @@
 # Context Window for Codex
 
-Context Window adds a summary to the Codex hook notification when a local task finishes. It shows elapsed time, total and cached token usage, and an estimated cost at standard OpenAI API prices. When the session records a context limit, the summary also shows the last model request's input as a share of that limit.
+Context Window is a live usage table in the right-hand panel of a local Codex chat. It adds up completed tasks, elapsed task time, input and output tokens, cached input, and estimated OpenAI API cost for that conversation.
 
-> Context Window · 2m 44s · 1,100 tokens (1,000 input, 400 cached, 100 output) · ≈ $0.00224 USD (Standard API) · gpt-6.2-sol · Last input 1,000 / 475,000 (0.2%)
+| Metric | Example chat total |
+| --- | ---: |
+| Completed tasks | 2 |
+| Elapsed task time | 4m 35s |
+| Total tokens | 198,520 |
+| Estimated API cost | $0.084 |
 
 ## Install from GitHub
 
-Use a current [Codex CLI](https://learn.chatgpt.com/docs/cli) with plugin and hook support, Git with access to this repository, and Node.js 18 or later on your `PATH`.
+Use a current [Codex Desktop](https://learn.chatgpt.com/docs/app) with MCP App content tabs, the [Codex CLI](https://learn.chatgpt.com/docs/cli), and Node.js 18 or later on your `PATH`. Git needs access to this repository.
 
-1. Add the marketplace and install the plugin.
+```sh
+codex plugin marketplace add https://github.com/nolarth/codex-context-window.git
+codex plugin add context-window@context-window-local
+```
 
-   ```sh
-   codex plugin marketplace add https://github.com/nolarth/codex-context-window.git
-   codex plugin add context-window@context-window-local
-   ```
+## Open the panel
 
-2. In the Codex desktop app, open **Settings → Hooks**. In the CLI, enter `/hooks`. Review and trust the **Stop** hook from **Context Window**. Codex skips the hook until you approve it. [Codex hooks documentation](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks)
-3. Start a new **local** Codex chat and run a short task. Open the Stop hook result to see the summary. To see the last completed task again, mention the `task-usage` skill in that chat.
+1. Open a local chat in Codex Desktop. From the conversation's content-tab menu, open **Context Window**. You can also ask Codex to open Context Window for the current chat.
+2. Use split view to keep the table beside the conversation.
+3. Keep the tab open while you send more tasks. The table checks for changes every few seconds. Completed tasks appear in the cumulative totals as soon as Codex writes their records.
+
+The panel reads existing history when it opens, so reopening it restores the totals for that chat. Each chat has its own totals. The `0.2.0` panel works without a `Stop` hook or per-task chat notifications. [Conversation panel reference](https://developers.openai.com/plugins/build/extensions) · [Split view](https://learn.chatgpt.com/docs/browser#arrange-tabs-and-chat)
 
 ### Install from a checkout
-
-If your GitHub session is already authenticated with GitHub CLI, you can clone the repository and add it as a local marketplace instead.
 
 ```sh
 gh repo clone nolarth/codex-context-window
@@ -29,25 +35,25 @@ codex plugin marketplace add .
 codex plugin add context-window@context-window-local
 ```
 
-Both installation methods use the `context-window-local` marketplace name. To switch from an existing local marketplace to GitHub, run `codex plugin marketplace remove context-window-local` before adding the GitHub URL. Review the installed hook again if Codex asks.
+Both installation methods use the `context-window-local` marketplace name. To switch an existing local marketplace to the GitHub source, remove the marketplace entry with `codex plugin marketplace remove context-window-local` and then use the GitHub installation commands above.
 
 ## Update or uninstall
 
-To update a GitHub marketplace installation, refresh its snapshot and reinstall the plugin. Codex may ask you to review the hook after an update.
+Refresh the GitHub marketplace snapshot and install the new version.
 
 ```sh
 codex plugin marketplace upgrade context-window-local
 codex plugin add context-window@context-window-local
 ```
 
-For a local checkout, run `git pull` in the checkout and then run `codex plugin add context-window@context-window-local`.
+For a local checkout, run `git pull` in the checkout and then run `codex plugin add context-window@context-window-local`. Reopen the panel after updating.
 
 To uninstall, run `codex plugin remove context-window@context-window-local`. To remove the marketplace entry too, run `codex plugin marketplace remove context-window-local`.
 
 ## How measurements work
 
-- A task is a Codex conversation turn. The automatic timer runs from the recorded start to the Stop hook. When reviewing a past task, the plugin uses the recorded completion duration when available.
-- Token usage is summed over the model requests recorded in that turn. Cached reads are part of input tokens. Reasoning is included in output tokens. Subagents with separate session logs are excluded.
-- Cost is a USD estimate based on the [bundled price table](plugins/context-window/hooks/prices.json). The standard rate and long-context threshold are applied per request. Cache writes use the 30-minute rate. Tool charges, speed and hosting premiums, taxes, and subscription credits are outside the estimate. Models missing from the price table still show token usage when a record is available. [OpenAI API pricing](https://developers.openai.com/api/docs/pricing)
-- The context figure uses the last request's input token count. The task total includes tokens from all recorded requests and can exceed the context limit.
-- The plugin reads the local Codex session transcript and prints the summary on the same machine. It makes no network requests and needs no API key. It requires a local transcript.
+- A task is a completed Codex conversation turn. Elapsed task time sums recorded turn durations and excludes time between tasks.
+- Usage sums recorded model requests from each completed turn. Cached input is a subset of input, and reasoning is included in output. An unfinished or interrupted turn and subagents with separate logs are outside these totals.
+- Cost uses the [bundled Standard API price table](plugins/context-window/prices.json), with the long-context threshold applied per model request. Cache writes use the 30-minute rate. Tool charges, speed and hosting premiums, taxes, and subscription credits are outside the estimate. The panel marks the estimate as partial when a completed task lacks usage or pricing.
+- The last request's context figure compares its input to the recorded context limit. The cumulative token total can exceed that limit because it includes many requests.
+- The plugin reads the current chat's local session log through a local MCP process. The panel refreshes through Codex's MCP App bridge. It needs no API key or network connection and returns aggregate usage only.
