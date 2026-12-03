@@ -1,0 +1,10 @@
+{
+  "name": "context-window-local",
+  "interface": { "displayName": "Context Window" },
+  "plugins": [
+    {
+      "name": "context-window",
+      "source": { "source": "local", "path": "./plugins/context-window" }
+    }
+  ]
+}

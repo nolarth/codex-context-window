@@ -1,0 +1,16 @@
+{
+  "name": "context-window",
+  "version": "0.1.2",
+  "description": "Reports token usage, estimated API cost, and elapsed time for each completed local Codex task.",
+  "author": { "name": "Context Window" },
+  "hooks": "./hooks/hooks.json",
+  "skills": "./skills",
+  "interface": {
+    "displayName": "Context Window",
+    "shortDescription": "Task time, tokens, and cost",
+    "longDescription": "Shows elapsed time, token usage, context window usage, and a standard OpenAI API cost estimate when a local Codex task completes.",
+    "developerName": "Context Window",
+    "category": "Productivity",
+    "defaultPrompt": "Show the token usage, estimated API cost, and elapsed time for my last completed task."
+  }
+}

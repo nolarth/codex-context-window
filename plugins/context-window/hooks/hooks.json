@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/report.cjs\"",
+            "commandWindows": "node \"$env:PLUGIN_ROOT/hooks/report.cjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
